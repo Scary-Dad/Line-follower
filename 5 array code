@@ -1,0 +1,105 @@
+#include <AFMotor.h> 
+
+AF_DCMotor motorLeft(1); 
+AF_DCMotor motorRight(2);
+
+#define sensor1 A1
+#define sensor2 A2
+#define sensor3 A3 // Center
+#define sensor4 A4
+#define sensor5 A5
+
+// --- TUNING PARAMETERS ---
+int baseSpeed = 200;      // Speed for straight lines (0-255)
+int turnSpeedHigh = 180;  // Speed of outer wheel in a turn
+int turnSpeedLow = 100;    // Speed of inner wheel (set to 0 for pivot)
+int threshold = 600;      // Adjust based on your Serial Monitor readings
+
+// Memory variable: 1 for Left, 2 for Right, 0 for Center
+int lastDirection = 0; 
+
+void setup() {
+  Serial.begin(9600);
+  motorLeft.setSpeed(baseSpeed);
+  motorRight.setSpeed(baseSpeed);
+  motorLeft.run(RELEASE);
+  motorRight.run(RELEASE);
+}
+
+void loop() {
+  // 1. Read Sensors
+  bool s1 = analogRead(sensor1) < threshold;
+  bool s2 = analogRead(sensor2) < threshold;
+  bool s3 = analogRead(sensor3) < threshold;
+  bool s4 = analogRead(sensor4) < threshold;
+  bool s5 = analogRead(sensor5) < threshold;
+
+  // 2. Logic Tree (Priority based on Sharpness)
+  if (s3 && !s1 && !s5) {
+    // Perfectly centered
+    moveForward();
+    lastDirection = 0; 
+  } 
+  else if (s2) {
+    // Drifting Left (Slight)
+    turnLeft(turnSpeedLow, turnSpeedHigh, FORWARD);
+    lastDirection = 1; 
+  }
+  else if (s1) {
+    // Drifting Left (Sharp)
+    turnLeft(turnSpeedHigh, turnSpeedHigh, BACKWARD);
+    lastDirection = 1;
+  }
+  else if (s4) {
+    // Drifting Right (Slight)
+    turnRight(turnSpeedHigh, turnSpeedLow, FORWARD);
+    lastDirection = 2;
+  }
+  else if (s5) {
+    // Drifting Right (Sharp)
+    turnRight(turnSpeedHigh, turnSpeedHigh, BACKWARD);
+    lastDirection = 2;
+  }
+  else {
+    // LINE LOST: Use memory to find it
+    recoverLine();
+  }
+}
+
+// --- MOVEMENT FUNCTIONS ---
+
+void moveForward() {
+  motorLeft.setSpeed(baseSpeed);
+  motorRight.setSpeed(baseSpeed);
+  motorLeft.run(FORWARD);
+  motorRight.run(FORWARD);
+}
+
+// Direction: FORWARD for slight, BACKWARD for sharp pivot
+void turnLeft(int leftSpd, int rightSpd, int leftDir) {
+  motorLeft.setSpeed(leftSpd);
+  motorRight.setSpeed(rightSpd);
+  motorLeft.run(leftDir); 
+  motorRight.run(FORWARD);
+}
+
+void turnRight(int leftSpd, int rightSpd, int rightDir) {
+  motorLeft.setSpeed(leftSpd);
+  motorRight.setSpeed(rightSpd);
+  motorLeft.run(FORWARD);
+  motorRight.run(rightDir);
+}
+
+void recoverLine() {
+  if (lastDirection == 1) {
+    // Last seen on the left, spin left to find it
+    turnLeft(turnSpeedHigh, turnSpeedHigh, BACKWARD);
+  } else if (lastDirection == 2) {
+    // Last seen on the right, spin right to find it
+    turnRight(turnSpeedHigh, turnSpeedHigh, BACKWARD);
+  } else {
+    // Truly lost, stop or crawl forward
+    motorLeft.run(RELEASE);
+    motorRight.run(RELEASE);
+  }
+}
