@@ -1,0 +1,135 @@
+#include <AFMotor.h>  
+
+AF_DCMotor motorLeft(1); 
+AF_DCMotor motorRight(2);
+
+// -------- 6 IR Sensors --------
+#define sensor1 A0 // Far Left
+#define sensor2 A1 // Mid Left
+#define sensor3 A2 // Center Left
+#define sensor4 A3 // Center Right
+#define sensor5 A4 // Mid Right
+#define sensor6 A5 // Far Right
+
+// -------- FASTER TUNING PARAMETERS --------
+int baseSpeed = 190;        // Faster forward speed
+int turnSpeedHigh = 255;    // Maximum aggressive speed
+int turnSpeedMid  = 170;    
+int turnSpeedLow  = 90;
+
+int threshold = 600;   
+int lastDirection = 0; 
+
+void setup() {
+  Serial.begin(9600);
+  motorLeft.setSpeed(baseSpeed);
+  motorRight.setSpeed(baseSpeed);
+  motorLeft.run(RELEASE);
+  motorRight.run(RELEASE);
+}
+
+void loop() {
+
+  // Read sensors (BLACK = TRUE)
+  bool s1 = analogRead(sensor1) > threshold;
+  bool s2 = analogRead(sensor2) > threshold;
+  bool s3 = analogRead(sensor3) > threshold;
+  bool s4 = analogRead(sensor4) > threshold;
+  bool s5 = analogRead(sensor5) > threshold;
+  bool s6 = analogRead(sensor6) > threshold;
+
+  // ---------- PERFECT CENTER ----------
+  if (s3 && s4 && !s2 && !s5) {
+    moveForward();
+    lastDirection = 0;
+  }
+
+  // ---------- SLIGHT LEFT ----------
+  else if (s3 && s2) {
+    turnLeft(turnSpeedMid, baseSpeed, FORWARD);
+    lastDirection = 1;
+  }
+
+  // ---------- SLIGHT RIGHT ----------
+  else if (s4 && s5) {
+    turnRight(baseSpeed, turnSpeedMid, FORWARD);
+    lastDirection = 2;
+  }
+
+  // ---------- MEDIUM LEFT (More Aggressive) ----------
+  else if (s2) {
+    turnLeft(80, 230, FORWARD);
+    lastDirection = 1;
+  }
+
+  // ---------- MEDIUM RIGHT (More Aggressive) ----------
+  else if (s5) {
+    turnRight(230, 80, FORWARD);
+    lastDirection = 2;
+  }
+
+  // ---------- SHARP LEFT (Fast Pivot) ----------
+  else if (s1) {
+    motorLeft.setSpeed(200);
+    motorRight.setSpeed(255);
+    motorLeft.run(BACKWARD);
+    motorRight.run(FORWARD);
+    lastDirection = 1;
+  }
+
+  // ---------- SHARP RIGHT (Fast Pivot) ----------
+  else if (s6) {
+    motorLeft.setSpeed(255);
+    motorRight.setSpeed(200);
+    motorLeft.run(FORWARD);
+    motorRight.run(BACKWARD);
+    lastDirection = 2;
+  }
+
+  // ---------- LINE LOST ----------
+  else {
+    recoverLine();
+  }
+}
+
+// -------- MOTOR FUNCTIONS --------
+
+void moveForward() {
+  motorLeft.setSpeed(baseSpeed);
+  motorRight.setSpeed(baseSpeed);
+  motorLeft.run(FORWARD);
+  motorRight.run(FORWARD);
+}
+
+void turnLeft(int leftSpd, int rightSpd, int leftDir) {
+  motorLeft.setSpeed(leftSpd);
+  motorRight.setSpeed(rightSpd);
+  motorLeft.run(leftDir);
+  motorRight.run(FORWARD);
+}
+
+void turnRight(int leftSpd, int rightSpd, int rightDir) {
+  motorLeft.setSpeed(leftSpd);
+  motorRight.setSpeed(rightSpd);
+  motorLeft.run(FORWARD);
+  motorRight.run(rightDir);
+}
+
+void recoverLine() {
+  if (lastDirection == 1) {
+    motorLeft.setSpeed(220);
+    motorRight.setSpeed(255);
+    motorLeft.run(BACKWARD);
+    motorRight.run(FORWARD);
+  } 
+  else if (lastDirection == 2) {
+    motorLeft.setSpeed(255);
+    motorRight.setSpeed(220);
+    motorLeft.run(FORWARD);
+    motorRight.run(BACKWARD);
+  } 
+  else {
+    motorLeft.run(RELEASE);
+    motorRight.run(RELEASE);
+  }
+}
